@@ -14,6 +14,7 @@ import {
   listBookings,
   parseFilters,
 } from "@/domain/reports/bookings";
+import { reprintRequestsToday } from "@/domain/reports/reprints";
 import { StatusPill } from "../status-pill";
 import { CounterSales } from "../counter-sales";
 import { FilterBar } from "./filter-bar";
@@ -27,13 +28,14 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
   const filters = parseFilters(await searchParams);
   const singleDay = filters.from === filters.to;
 
-  const [rows, totals, total, byDay, counters, counterSales] = await Promise.all([
+  const [rows, totals, total, byDay, counters, counterSales, reprintsToday] = await Promise.all([
     listBookings(filters),
     bookingTotals(filters),
     countBookings(filters),
     singleDay ? Promise.resolve([]) : dailyTotals(filters),
     counterOptions(),
     salesByCounter(filters),
+    reprintRequestsToday(),
   ]);
 
   const query = filtersToQuery(filters);
@@ -59,6 +61,12 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
         </div>
 
         <div className="flex flex-wrap items-start gap-2">
+          <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+            <p>
+              Reprint requests today: <strong className="tabular-nums">{reprintsToday}</strong>
+            </p>
+            <p className="text-muted text-xs">Button presses; cancelled print dialogs may count.</p>
+          </div>
           {/* A plain link, so the browser downloads it and the same query string
               that built this page defines the file. */}
           <a
@@ -167,6 +175,7 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
                       {r.soldBy ? ` · ${r.soldBy}` : ""}
                       {r.soldOfflineAt ? " · offline" : ""}
                     </p>
+                    <p className="text-muted text-xs">Reprint requests: {r.reprintRequests}</p>
                     {/* Anything not at the standard fare is worth seeing at a
                         glance — this list is the discount oversight. */}
                     {r.rateName || r.rateNote ? (

@@ -144,7 +144,7 @@ export default async function CounterTicketPage({
           behind this and the content needs no extra padding. */}
       <div className="no-print sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-background/95 px-4 pb-4 pt-3 backdrop-blur">
         <div className="mx-auto grid max-w-md grid-cols-2 gap-3">
-          <PrintButton />
+          <PrintButton bookingCode={row.bookingCode} />
           <Link
             href="/counter"
             className="grid min-h-14 place-items-center rounded-xl bg-brand px-4 font-semibold text-white hover:bg-brand-strong"

@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 
 import { counterOptions, filtersToQuery, parseFilters, salesByCounter } from "@/domain/reports/bookings";
+import { reprintRequestsToday } from "@/domain/reports/reprints";
 
 import { db } from "@/db";
 import { boardingEvents, bookings, tickets } from "@/db/schema";
@@ -16,8 +17,8 @@ export default async function AdminDashboard() {
   await requirePageStaff(["ADMIN"]);
   const today = businessDate();
   const filters = parseFilters({ range: "today" });
-  const [counters, counterSales] = await Promise.all([
-    counterOptions(), salesByCounter(filters),
+  const [counters, counterSales, reprintsToday] = await Promise.all([
+    counterOptions(), salesByCounter(filters), reprintRequestsToday(),
   ]);
   // Computed by the database so every screen agrees on "now". This is a
   // ROLLING 24-hour window, not the start of the park day — it backs the
@@ -131,11 +132,18 @@ export default async function AdminDashboard() {
           ) : null}
         </div>
         <Stat label="Visitors expected" value={String(expected)} hint="Across all confirmed bookings" />
-        <Stat
-          label="Awaiting payment"
-          value={String(pendingStats?.count ?? 0)}
-          hint="Last 24h · reconciliation sweeps these"
-        />
+        <div className="space-y-3">
+          <Stat
+            label="Awaiting payment"
+            value={String(pendingStats?.count ?? 0)}
+            hint="Last 24h · reconciliation sweeps these"
+          />
+          <Stat
+            label="Reprint requests today"
+            value={String(reprintsToday)}
+            hint="Reprint button presses · cancelled dialogs may count"
+          />
+        </div>
       </div>
 
       {/*
