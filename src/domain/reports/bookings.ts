@@ -4,6 +4,7 @@ import { addDays, format, startOfMonth, subMonths } from "date-fns";
 
 import { db } from "@/db";
 import {
+  auditLog,
   boardingEvents,
   bookings,
   rateCategories,
@@ -15,6 +16,7 @@ import {
 } from "@/db/schema";
 import { env } from "@/lib/env";
 import { businessDate } from "@/lib/time";
+import { TICKET_REPRINT_REQUESTED } from "./reprints";
 import {
   PAGE_SIZE,
   RANGE_PRESETS,
@@ -196,6 +198,7 @@ export type BookingRow = {
   customerEmail: string | null;
   soldBy: string | null;
   boardedCount: number;
+  reprintRequests: number;
   perVisitorPaise: number;
   /** The concession this was sold under, or null for the standard fare. */
   rateName: string | null;
@@ -232,6 +235,12 @@ function selection() {
       from ${boardingEvents}
       where ${boardingEvents.ticketId} = ${tickets.id}
     ), 0)::int`,
+    reprintRequests: sql<number>`(
+      select count(*)::int from ${auditLog}
+      where ${auditLog.entity} = 'ticket'
+        and ${auditLog.entityId} = ${tickets.id}::text
+        and ${auditLog.action} = ${TICKET_REPRINT_REQUESTED}
+    )`,
   };
 }
 
