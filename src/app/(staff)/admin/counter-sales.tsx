@@ -9,7 +9,7 @@ export function CounterSales({ filters, counters, rows }: {
   rows: Awaited<ReturnType<typeof salesByCounter>>;
 }) {
   const visible = counters.filter(c => !filters.counterId || c.id === filters.counterId);
-  if (filters.channel === "ONLINE") return null;
+  if (filters.channel === "ONLINE" || filters.status === "REPRINTED") return null;
   const unassigned = rows.find(r => r.id === null);
   return (
     <section className="mt-4" aria-label="Sales by counter">

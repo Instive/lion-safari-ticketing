@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { confirmBoarding } from "@/domain/boarding/confirm";
+import { MAX_VISITORS_PER_BOOKING } from "@/domain/booking/pricing";
 import { authenticateDevice, deviceUnauthorized } from "@/lib/auth/device";
 import { serverNow } from "@/lib/time";
 
@@ -11,7 +12,7 @@ const eventSchema = z.object({
   /** Generated on the device before queueing — the idempotency key for boarding. */
   clientEventId: z.uuid(),
   ticketId: z.uuid(),
-  boardedCount: z.number().int().min(1).max(100),
+  boardedCount: z.number().int().min(1).max(MAX_VISITORS_PER_BOOKING),
   createdOffline: z.boolean().default(false),
   /** Device clock. Recorded for audit; never used to decide validity. */
   deviceReportedAt: z.iso.datetime().optional(),

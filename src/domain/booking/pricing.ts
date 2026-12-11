@@ -6,14 +6,8 @@ import { env } from "@/lib/env";
 import { formatPaise } from "@/lib/money";
 import { DomainError } from "../errors";
 
-/**
- * Not a policy limit — a group of any realistic size can be sold one ticket.
- * This exists only so a mis-typed count can never push `amount_total` past the
- * 32-bit integer the column stores it in, which would fail as a database error
- * instead of a clear message. At the current fare that ceiling is ~286,000
- * visitors; 10,000 sits far below it and far above any real safari group.
- */
-export const MAX_VISITORS_PER_BOOKING = 10_000;
+/** Maximum visitors on one ticket, shared by booking and scanner validation. */
+export const MAX_VISITORS_PER_BOOKING = 500;
 
 export const STANDARD_RATE_LABEL = "Standard";
 

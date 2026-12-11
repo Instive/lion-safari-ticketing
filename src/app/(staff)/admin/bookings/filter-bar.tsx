@@ -138,7 +138,7 @@ export function FilterBar({ filters, counters }: { filters: BookingFilters; coun
           name="channel"
           label="Payment / channel"
           value={filters.channel}
-          onChange={(value) => apply({ channel: value === "ALL" ? "" : value, ...(value === "ONLINE" ? { counter: "" } : {}) })}
+          onChange={(value) => apply({ channel: value === "ALL" ? "" : value, ...(value === "ONLINE" && filters.status !== "REPRINTED" ? { counter: "" } : {}) })}
           options={[
             ["ALL", "All channels"],
             ["ONLINE", "Online"],
@@ -149,9 +149,9 @@ export function FilterBar({ filters, counters }: { filters: BookingFilters; coun
         />
         <Select
           name="counter"
-          label="Counter"
+          label={filters.status === "REPRINTED" ? "Requested by" : "Counter"}
           value={filters.counterId ?? ""}
-          onChange={(value) => apply({ counter: value, ...(value && filters.channel === "ONLINE" ? { channel: "COUNTER" } : {}) })}
+          onChange={(value) => apply({ counter: value, ...(value && filters.channel === "ONLINE" && filters.status !== "REPRINTED" ? { channel: "COUNTER" } : {}) })}
           options={[["", "All counters"], ...counters.map(c => [c.id, c.username] as [string, string])]}
         />
         <Select

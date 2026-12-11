@@ -206,7 +206,23 @@ async function main() {
   );
 
   // ---------------------------------------------------------------------
-  console.log("\n8. A deactivated device is locked out immediately");
+  console.log("\n8. A 130-person school ticket at a special rate can board");
+  const school = await createCounterBooking({
+    visitorCount: 130,
+    rate: { kind: "CUSTOM", perVisitorPaise: 0, note: "School group scanner check" },
+    idempotencyKey: `verify-scan-school-${randomUUID()}`,
+    actor: { type: "SYSTEM", id: "verify-scanner" },
+  });
+  const schoolEvent = await pushEvents(apiKey, [
+    { clientEventId: randomUUID(), ticketId: school.ticket!.id, boardedCount: 130 },
+  ]);
+  check("large group event responds 200", schoolEvent.status === 200, `got ${schoolEvent.status}`);
+  check("large group event accepted", schoolEvent.body.results[0]?.accepted === true);
+  const [schoolTicket] = await db.select().from(tickets).where(eq(tickets.id, school.ticket!.id));
+  check("school ticket is USED", schoolTicket?.status === "USED");
+
+  // ---------------------------------------------------------------------
+  console.log("\n9. A deactivated device is locked out immediately");
   await db.update(devices).set({ active: false }).where(eq(devices.id, device!.id));
   const afterDeactivation = await sync(apiKey, 0);
   check("sync responds 401", afterDeactivation.status === 401, `got ${afterDeactivation.status}`);
@@ -240,7 +256,7 @@ async function main() {
  * process forced onto a timezone whose UTC date differs from the park's.
  */
 function checkJudge() {
-  console.log("\n9. The gate verdict never depends on the device clock");
+  console.log("\n10. The gate verdict never depends on the device clock");
 
   const parkDay = businessDate();
   const ticket = (visitDate: string, status: CachedTicket["status"]): CachedTicket =>
@@ -256,6 +272,9 @@ function checkJudge() {
     check(`today's ticket is VALID with device TZ=${tz}`, verdict.kind === "VALID", verdict.kind);
   }
   process.env.TZ = originalTz;
+
+  const schoolTicket = { ...ticket(parkDay, "ACTIVE"), visitorCount: 130 };
+  check("a 130-person ticket is valid in the local scanner cache", judge(schoolTicket, parkDay).kind === "VALID");
 
   const stale = judge(ticket("2020-01-01", "ACTIVE"), parkDay);
   check(

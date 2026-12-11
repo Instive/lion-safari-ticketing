@@ -14,7 +14,7 @@ import {
   listBookings,
   parseFilters,
 } from "@/domain/reports/bookings";
-import { reprintRequestsToday } from "@/domain/reports/reprints";
+import { reprintRequesterOptions, reprintSummaryToday } from "@/domain/reports/reprints";
 import { StatusPill } from "../status-pill";
 import { CounterSales } from "../counter-sales";
 import { FilterBar } from "./filter-bar";
@@ -32,10 +32,10 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
     listBookings(filters),
     bookingTotals(filters),
     countBookings(filters),
-    singleDay ? Promise.resolve([]) : dailyTotals(filters),
-    counterOptions(),
-    salesByCounter(filters),
-    reprintRequestsToday(),
+    singleDay || filters.status === "REPRINTED" ? Promise.resolve([]) : dailyTotals(filters),
+    filters.status === "REPRINTED" ? reprintRequesterOptions() : counterOptions(),
+    filters.status === "REPRINTED" ? Promise.resolve([]) : salesByCounter(filters),
+    reprintSummaryToday(),
   ]);
 
   const query = filtersToQuery(filters);
@@ -56,16 +56,16 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
               ? formatVisitDate(filters.from)
               : `${formatVisitDate(filters.from)} — ${formatVisitDate(filters.to)}`}
             {" · by "}
-            {filters.dateField === "visit" ? "visit date" : "booking date"}
+            {filters.status === "REPRINTED" ? "reprint date" : filters.dateField === "visit" ? "visit date" : "booking date"}
           </p>
         </div>
 
         <div className="flex flex-wrap items-start gap-2">
           <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
             <p>
-              Reprint requests today: <strong className="tabular-nums">{reprintsToday}</strong>
+              Reprint requests today: <strong className="tabular-nums">{reprintsToday.requests}</strong>
             </p>
-            <p className="text-muted text-xs">Button presses; cancelled print dialogs may count.</p>
+            <p className="text-muted text-xs">{reprintsToday.tickets} distinct tickets · cancelled print dialogs may count</p>
           </div>
           {/* A plain link, so the browser downloads it and the same query string
               that built this page defines the file. */}
@@ -79,6 +79,28 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
       </div>
 
       <FilterBar key={query} filters={filters} counters={counters} />
+      {filters.status === "REPRINTED" ? (
+        <p className="text-muted mt-3 text-sm">
+          {total} ticket{total === 1 ? "" : "s"} with reprint requests in this date range.
+        </p>
+      ) : null}
+      <section className="mt-3 rounded-xl border border-line bg-surface p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Today&rsquo;s reprints by counter</h2>
+          <Link href="/admin/bookings?range=today&status=REPRINTED" className="text-brand text-xs underline">View reprinted tickets</Link>
+        </div>
+        {reprintsToday.byCounter.length > 0 ? (
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {reprintsToday.byCounter.map((counter) => (
+              <li key={counter.key} className="rounded-lg bg-background px-3 py-2 text-xs">
+                <span className="font-medium">{counter.name}</span>{" · "}
+                {counter.requests} request{counter.requests === 1 ? "" : "s"}{" · "}
+                {counter.tickets} ticket{counter.tickets === 1 ? "" : "s"}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-muted mt-2 text-xs">No recorded reprint requests today.</p>}
+      </section>
       <CounterSales filters={filters} counters={counters} rows={counterSales} />
 
       <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -175,7 +197,10 @@ export default async function AdminBookingsPage({ searchParams }: PageProps<"/ad
                       {r.soldBy ? ` · ${r.soldBy}` : ""}
                       {r.soldOfflineAt ? " · offline" : ""}
                     </p>
-                    <p className="text-muted text-xs">Reprint requests: {r.reprintRequests}</p>
+                    <p className="text-muted text-xs">
+                      Reprint requests{filters.status === "REPRINTED" ? " in range" : ""}: {r.reprintRequests}
+                    </p>
+                    {r.reprintCounters ? <p className="text-muted text-xs">Requested at: {r.reprintCounters}</p> : null}
                     {/* Anything not at the standard fare is worth seeing at a
                         glance — this list is the discount oversight. */}
                     {r.rateName || r.rateNote ? (

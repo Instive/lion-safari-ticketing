@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { auditLog, boardingEvents, bookings, payments, tickets } from "@/db/schema";
 import { requirePageStaff } from "@/lib/auth/guards";
 import { env } from "@/lib/env";
+import { TICKET_REPRINT_REQUESTED } from "@/domain/reports/reprints";
 import { formatPaise } from "@/lib/money";
 import { businessDate, formatLocalTime, formatVisitDate } from "@/lib/time";
 import { StatusPill } from "../../status-pill";
@@ -174,12 +175,23 @@ export default async function BookingDetailPage({
                 by {entry.actorType.toLowerCase()}
                 {entry.actorId ? ` (${entry.actorId.slice(0, 8)})` : ""}
               </p>
+              {entry.action === TICKET_REPRINT_REQUESTED ? (
+                <p className="text-muted mt-1 text-xs">
+                  Counter: {reprintCounterName(entry.context) ?? "till not recorded"}
+                </p>
+              ) : null}
             </li>
           ))}
         </ol>
       </section>
     </main>
   );
+}
+
+function reprintCounterName(context: unknown): string | null {
+  if (!context || typeof context !== "object") return null;
+  const name = (context as Record<string, unknown>).counterDeviceName;
+  return typeof name === "string" ? name : null;
 }
 
 /**

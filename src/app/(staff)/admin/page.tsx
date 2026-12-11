@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 
 import { counterOptions, filtersToQuery, parseFilters, salesByCounter } from "@/domain/reports/bookings";
-import { reprintRequestsToday } from "@/domain/reports/reprints";
+import { reprintSummaryToday } from "@/domain/reports/reprints";
 
 import { db } from "@/db";
 import { boardingEvents, bookings, tickets } from "@/db/schema";
@@ -18,7 +18,7 @@ export default async function AdminDashboard() {
   const today = businessDate();
   const filters = parseFilters({ range: "today" });
   const [counters, counterSales, reprintsToday] = await Promise.all([
-    counterOptions(), salesByCounter(filters), reprintRequestsToday(),
+    counterOptions(), salesByCounter(filters), reprintSummaryToday(),
   ]);
   // Computed by the database so every screen agrees on "now". This is a
   // ROLLING 24-hour window, not the start of the park day — it backs the
@@ -140,9 +140,20 @@ export default async function AdminDashboard() {
           />
           <Stat
             label="Reprint requests today"
-            value={String(reprintsToday)}
-            hint="Reprint button presses · cancelled dialogs may count"
+            value={String(reprintsToday.requests)}
+            hint={`${reprintsToday.tickets} distinct tickets · cancelled dialogs may count`}
           />
+          <Link href="/admin/bookings?range=today&status=REPRINTED" className="text-brand block text-xs underline">View reprinted tickets →</Link>
+          {reprintsToday.byCounter.length > 0 ? (
+            <ul className="space-y-1 text-xs">
+              {reprintsToday.byCounter.map((counter) => (
+                <li key={counter.key} className="flex flex-wrap justify-between gap-x-2 text-muted">
+                  <span>{counter.name}</span>
+                  <span className="tabular-nums">{counter.requests} requests · {counter.tickets} tickets</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </div>
 
