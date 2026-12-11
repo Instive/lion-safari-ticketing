@@ -17,6 +17,7 @@ import {
 import { env } from "@/lib/env";
 import { businessDate } from "@/lib/time";
 import { TICKET_REPRINT_REQUESTED } from "./reprints";
+import { reprintDateCondition } from "./reprints";
 import {
   PAGE_SIZE,
   RANGE_PRESETS,
@@ -140,9 +141,18 @@ function businessDateExpr(dateField: DateField): SQL<string> {
 
 export function whereFor(filters: BookingFilters): SQL {
   const dateExpr = businessDateExpr(filters.dateField);
-  const clauses: (SQL | undefined)[] = [
-    sql`${dateExpr} between ${filters.from}::date and ${filters.to}::date`,
-  ];
+  const reprinted = filters.status === "REPRINTED";
+  const clauses: (SQL | undefined)[] = reprinted
+    ? [sql`exists (
+        select 1 from ${auditLog}
+        inner join ${tickets} on ${auditLog.entityId} = ${tickets.id}::text
+        where ${tickets.bookingId} = ${bookings.id}
+          and ${auditLog.entity} = 'ticket'
+          and ${auditLog.action} = ${TICKET_REPRINT_REQUESTED}
+          and ${reprintDateCondition(filters.from, filters.to)}
+          ${filters.counterId ? sql`and ${auditLog.actorId} = ${filters.counterId}` : sql``}
+      )`]
+    : [sql`${dateExpr} between ${filters.from}::date and ${filters.to}::date`];
 
   if (filters.channel === "COUNTER_UPI" || filters.channel === "COUNTER_CASH") {
     clauses.push(eq(bookings.channel, "COUNTER"), eq(bookings.counterTender, filters.channel === "COUNTER_UPI" ? "UPI" : "CASH"));
@@ -150,7 +160,7 @@ export function whereFor(filters: BookingFilters): SQL {
     clauses.push(eq(bookings.channel, filters.channel));
   }
 
-  if (filters.counterId) clauses.push(eq(bookings.channel, "COUNTER"), eq(bookings.createdByStaffId, filters.counterId));
+  if (filters.counterId && !reprinted) clauses.push(eq(bookings.channel, "COUNTER"), eq(bookings.createdByStaffId, filters.counterId));
 
   const statuses = statusesFor(filters.status);
   if (statuses) {
@@ -199,6 +209,7 @@ export type BookingRow = {
   soldBy: string | null;
   boardedCount: number;
   reprintRequests: number;
+  reprintCounters: string | null;
   perVisitorPaise: number;
   /** The concession this was sold under, or null for the standard fare. */
   rateName: string | null;
@@ -209,7 +220,12 @@ export type BookingRow = {
   counterTender: CounterTender | null;
 };
 
-function selection() {
+function selection(filters: BookingFilters) {
+  const reprinted = filters.status === "REPRINTED";
+  const reprintScope = reprinted
+    ? sql`and ${reprintDateCondition(filters.from, filters.to)}
+        ${filters.counterId ? sql`and ${auditLog.actorId} = ${filters.counterId}` : sql``}`
+    : sql``;
   return {
     id: bookings.id,
     bookingCode: bookings.bookingCode,
@@ -240,13 +256,24 @@ function selection() {
       where ${auditLog.entity} = 'ticket'
         and ${auditLog.entityId} = ${tickets.id}::text
         and ${auditLog.action} = ${TICKET_REPRINT_REQUESTED}
+        ${reprintScope}
     )`,
+    reprintCounters: reprinted ? sql<string | null>`(
+      select string_agg(distinct coalesce(${auditLog.context}->>'counterDeviceName',
+        ${staffUsers.username} || ' (till unknown)', 'Unknown till'), ', ')
+      from ${auditLog}
+      left join ${staffUsers} on ${auditLog.actorId} = ${staffUsers.id}::text
+      where ${auditLog.entity} = 'ticket'
+        and ${auditLog.entityId} = ${tickets.id}::text
+        and ${auditLog.action} = ${TICKET_REPRINT_REQUESTED}
+        ${reprintScope}
+    )` : sql<string | null>`null::text`,
   };
 }
 
-function baseQuery() {
+function baseQuery(filters: BookingFilters) {
   return db
-    .select(selection())
+    .select(selection(filters))
     .from(bookings)
     .leftJoin(tickets, eq(tickets.bookingId, bookings.id))
     .leftJoin(staffUsers, eq(staffUsers.id, bookings.createdByStaffId))
@@ -259,7 +286,7 @@ export async function listBookings(
   filters: BookingFilters,
   limit = PAGE_SIZE,
 ): Promise<BookingRow[]> {
-  return baseQuery()
+  return baseQuery(filters)
     .where(whereFor(filters))
     .orderBy(desc(bookings.createdAt))
     .limit(limit)
@@ -276,7 +303,7 @@ export async function* streamBookings(
 ): AsyncGenerator<BookingRow[]> {
   let offset = 0;
   for (;;) {
-    const batch = (await baseQuery()
+    const batch = (await baseQuery(filters)
       .where(whereFor(filters))
       .orderBy(asc(bookings.createdAt), asc(bookings.id))
       .limit(batchSize)

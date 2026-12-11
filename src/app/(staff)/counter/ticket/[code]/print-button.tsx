@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { getCounterDeviceKey } from "@/lib/counter/sync-client";
 import { recordReprintRequest } from "./reprint-action";
 
 export function PrintButton({ bookingCode }: { bookingCode?: string }) {
@@ -19,7 +20,7 @@ export function PrintButton({ bookingCode }: { bookingCode?: string }) {
     setBusy(true);
     setError("");
     try {
-      const result = await recordReprintRequest(bookingCode);
+      const result = await recordReprintRequest(bookingCode, getCounterDeviceKey());
       if (!result.ok) {
         setError("Could not record this reprint. Please try again.");
         return;

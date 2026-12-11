@@ -53,10 +53,13 @@ export async function GET(req: Request): Promise<Response> {
   const filters = parseFilters(Object.fromEntries(url.searchParams.entries()));
   // An export is a whole-range document; paging it would silently truncate.
   const unpaged: BookingFilters = { ...filters, page: 1 };
+  const columns = filters.status === "REPRINTED"
+    ? [...COLUMNS, "Reprint requests in range", "Reprint counters"]
+    : COLUMNS;
 
   const encoder = new TextEncoder();
   async function* chunks(): AsyncGenerator<Uint8Array> {
-    yield encoder.encode(CSV_BOM + csvRow(COLUMNS));
+    yield encoder.encode(CSV_BOM + csvRow(columns));
     for await (const batch of streamBookings(unpaged)) {
       let chunk = "";
       for (const row of batch) {
@@ -82,6 +85,7 @@ export async function GET(req: Request): Promise<Response> {
           row.customerEmail ?? "",
           row.soldBy ?? "",
           row.rateNote ?? "",
+          ...(filters.status === "REPRINTED" ? [row.reprintRequests, row.reprintCounters ?? ""] : []),
         ]);
       }
       yield encoder.encode(chunk);
@@ -89,7 +93,8 @@ export async function GET(req: Request): Promise<Response> {
   }
   const body = streamBytes(chunks(), req.signal);
 
-  const filename = `bookings-${unpaged.dateField}-${unpaged.from}-to-${unpaged.to}.csv`;
+  const dateMeaning = unpaged.status === "REPRINTED" ? "reprint" : unpaged.dateField;
+  const filename = `bookings-${dateMeaning}-${unpaged.from}-to-${unpaged.to}.csv`;
 
   return new Response(body, {
     headers: {

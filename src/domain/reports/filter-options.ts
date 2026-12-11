@@ -49,6 +49,7 @@ export const STATUS_FILTERS = [
   "REFUND_PENDING",
   "REFUNDED",
   "RESERVED",
+  "REPRINTED",
 ] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
@@ -63,6 +64,7 @@ export const STATUS_LABELS: Record<StatusFilter, string> = {
   REFUND_PENDING: "Refund pending",
   REFUNDED: "Refunded",
   RESERVED: "Unsold blanks (ticket books)",
+  REPRINTED: "Reprint requests",
 };
 
 export type ChannelFilter = "ALL" | "ONLINE" | "COUNTER" | "COUNTER_UPI" | "COUNTER_CASH";
@@ -82,9 +84,9 @@ export type BookingFilters = {
 
 export const PAGE_SIZE = 50;
 
-/** Narrows a status filter to the concrete booking statuses it selects. */
+/** Narrows booking statuses; REPRINTED is an audit-event filter handled by the report query. */
 export function statusesFor(filter: StatusFilter): BookingStatus[] | null {
-  if (filter === "ALL") return null;
+  if (filter === "ALL" || filter === "REPRINTED") return null;
   if (filter === "CONFIRMED") return ["PAID", "CASH_CONFIRMED"];
   return [filter];
 }

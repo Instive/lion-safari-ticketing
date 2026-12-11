@@ -11,12 +11,15 @@ import { eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { bookings, staffSessions, staffUsers } from "@/db/schema";
 import { createCounterBooking } from "@/domain/booking/create";
+import { writeAudit } from "@/domain/audit";
 import {
   bookingTotals,
+  listBookings,
   parseFilters,
   rangeFor,
   streamBookings,
 } from "@/domain/reports/bookings";
+import { TICKET_REPRINT_REQUESTED, reprintSummaryToday } from "@/domain/reports/reprints";
 import { csvCell } from "@/lib/csv";
 import { env, staffBaseUrl } from "@/lib/env";
 import { businessDate } from "@/lib/time";
@@ -171,6 +174,30 @@ async function main() {
     "a backwards custom range is swapped, not empty",
     backwards.from === "2026-08-01" && backwards.to === "2026-08-31",
   );
+
+  // -----------------------------------------------------------------------
+  console.log("\n6a. Reprint filtering uses request date and counts distinct tickets");
+  const reprintFilters = parseFilters({ range: "today", status: "REPRINTED", q: sale.booking.bookingCode });
+  const beforeReprint = await listBookings(reprintFilters);
+  check("ticket absent before a reprint request", beforeReprint.length === 0);
+  const summaryBefore = await reprintSummaryToday();
+  await writeAudit(db, {
+    actor: { type: "STAFF", id: counter.staffId },
+    action: TICKET_REPRINT_REQUESTED,
+    entity: "ticket",
+    entityId: sale.ticket!.id,
+    context: { counterDeviceId: randomUUID(), counterDeviceName: "Verification counter" },
+  });
+  const afterReprint = await listBookings(reprintFilters);
+  check("ticket listed after a reprint request", afterReprint.length === 1);
+  check("request count shown on the ticket", afterReprint[0]?.reprintRequests === 1);
+  check("requesting counter shown on the ticket", afterReprint[0]?.reprintCounters === "Verification counter");
+  const summaryAfter = await reprintSummaryToday();
+  check("today's request total increased", summaryAfter.requests === summaryBefore.requests + 1);
+  check("today's distinct ticket total increased", summaryAfter.tickets === summaryBefore.tickets + 1);
+  check("counter breakdown includes the request", summaryAfter.byCounter.some((row) => row.name === "Verification counter" && row.requests >= 1));
+  const reprintCsv = await get(`/admin/bookings/export?range=today&status=REPRINTED&q=${sale.booking.bookingCode}`, admin.cookie);
+  check("reprint-filtered CSV includes the ticket", reprintCsv.body.includes(sale.booking.bookingCode));
 
   // -----------------------------------------------------------------------
   console.log("\n7. The export is ADMIN-only");
